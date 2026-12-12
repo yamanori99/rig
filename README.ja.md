@@ -2,214 +2,165 @@
 
 [English](README.md)
 
-**開発中である。** コマンド、ホストファイル、apply の挙動はまだ変わりうる。
+Mac と Linux の各マシンに、同じ開発環境 (ログインシェルとその設定、マシンのロールに応じたパッケージ、マシン間の SSH) を入れるコマンドである。
 
-`rig` は、自分の Mac や Linux に開発環境を入れるコマンドである。
-ノートでも Mini でも、各マシンで同じ手順を実行する。
+> [!CAUTION]
+> rig は、一人の開発者が自分の少数のマシンのために作っている実験的なソフトウェアである。ログインシェルを変更し、Homebrew または apt
+> でパッケージを入れ、`sudo` でシステム設定 (リモートログイン、リモートマネジメント、スリープ、Thunderbolt ブリッジ) を変更する。
+> コマンド、ホストファイル、`apply` の挙動は、0.x の間に互換性なく変わりうる。大切なマシンで使う前に、この点に留意されたい。
 
-入るのはシェル、そのマシン向けのパッケージ、マシン同士の SSH である。
+`rig apply` は実行内容を表示するだけで何も変更しない。`rig apply -y` で変更し、`rig apply --undo -y`
+で元に戻す。
 
-Rust は不要である。リリースのバイナリを入れれば足りる。付属ファイルは
-初回実行でディスクに書き出される。
+## 1. 必要なもの
 
-各マシンでこの順に進める。1 台だけなら Install まででよい。
-複数台なら Commands (`host check` / `host keys`) まで続ける。
+- Apple シリコンの macOS、または x86_64 か arm64 の Debian/Ubuntu (リリースバイナリがある環境。
+  それ以外は第8節の方法でソースからビルドする)。
+- `curl` と `tar`。
+- macOS では [Homebrew](https://brew.sh/)。`rig` を実行するシェルで読み込んでおく。Homebrew と apt
+  自体は rig が入れない。
 
-## Requirements
+  ```bash
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+  ```
 
-`rig apply` は、macOS では Homebrew (`brew`)、Debian/Ubuntu では
-`apt` でパッケージを入れる。brew と apt 自体は rig が入れない。
-
-- macOS: 先に [Homebrew](https://brew.sh/) を入れる
-- Debian/Ubuntu: `apt` は既にある
-
-macOS では、Homebrew を入れたあと、`rig` を動かす**この**シェルで
-先に読み込む (Apple Silicon。Intel なら `/usr/local`):
-
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)"
-```
-
-`rig init` / `rig apply` は、短いホスト名 (`hostname -s`) でこの
-マシンを探す。その文字列がホストファイルの `name` になる。
-OS のホスト名は rig が変えない。
-
-Mac では init の前に、システム設定 > 一般 > 共有のコンピュータ名 /
-ローカルホスト名を決める。`.local` は付けない (`m4-mini-tak` であり、
-`m4-mini-tak.local` ではない)。
-
-パッケージを飛ばすなら:
-
-```bash
-rig apply --yes --skip-packages
-```
-
-## Install
-
-`curl` と `tar` が必要である。
+## 2. インストール
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yamanori99/rig/main/install.sh | sh
 ```
 
-`rig` は `~/.local/bin` に入る。そのディレクトリは zsh / bash の起動ファイルに
-追加される。インストールを実行した端末の PATH には、まだ入っていない。
-最初のコマンドは、入った場所から実行する。端末を開き直すと `rig` だけで動く。
+`rig` は `~/.local/bin` に入り、そのディレクトリが zsh と bash の起動ファイルに追加される。インストールを実行した端末の
+`PATH` にはまだ入っていないため、その端末では `~/.local/bin/rig` で呼ぶか、新しい端末を開く。Rust は不要である。
+テンプレートはバイナリに含まれ、初回実行時にディスクへ書き出される。
 
-最新版: <https://github.com/yamanori99/rig/releases>
-
-インストール先やバージョンを変える変数は、パイプの右側 (`sh`) に
-付ける。`curl` だけに付けても意味がない。
+インストール先やバージョンを変える変数は、パイプの `sh` の側に付ける (`curl` の側に付けても効果はない)。
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yamanori99/rig/main/install.sh \
-  | RIG_BIN_DIR=/tmp/rig-bin sh
+  | RIG_BIN_DIR=/tmp/rig-bin RIG_VERSION=vX.Y.Z sh
 ```
 
-`RIG_VERSION=vX.Y.Z` も同じである。
+リリース: <https://github.com/yamanori99/rig/releases>
 
-インストール直後は、入った場所から実行する。
+## 3. マシンの設定
 
 ```bash
-~/.local/bin/rig init -R workstation   # or: -R compute
-~/.local/bin/rig apply                 # preview
-~/.local/bin/rig apply -y
-~/.local/bin/rig status
+rig init -R workstation   # または -R compute (第5節)
+rig apply                 # 確認のみ
+rig apply -y
+rig status
 ```
 
-init は `~/.rig-hosts/<name>.toml` が無いときだけ書く。
-inventory が既にある (コピーや git) なら init は実行しない。
-`File exists` と出たら、そのパスにファイルがある。init はやり直さない。
+`rig init` はホストファイル `~/.rig-hosts/<name>.toml` を書く。`<name>` は短いホスト名 (`hostname
+-s`) であり、`rig apply` も同じ名前でこのマシンのホストファイルを探す。rig は OS のホスト名を変更しないため、先に設定しておく (Mac
+ではシステム設定 > 一般 > 共有のローカルホスト名。`.local` は付けない)。または `init` に `--name` を渡す。
 
-## Commands
+`init` は既存のファイルを上書きしない。`File exists` と表示された場合、ホストファイルは既にあり、`init` を再度実行する必要はない。
+`~/.rig-hosts/` を git で管理している場合は、`init` の代わりにそれを clone する。
 
-マシン同士で SSH するときだけ必要である。
+パッケージを入れずにシェルと SSH の設定だけを適用するには、`rig apply -y --skip-packages` を実行する。
 
-1. 各マシンの `~/.rig-hosts/` に、全ホストの toml を置く
-   (`[[ssh]]` は接続先のマシンの toml に書く)。
-2. 相手側でも同じように Requirements と Install (空なら init)、
-   それから `rig apply -y` を実行する。
-3. 機器を接続できる状態にする (同じ LAN / Thunderbolt / VPN、SSH
-   待ち受け)。macOS 12.1 以降、compute の apply はリモートマネジメント
-   (`:5900`) を付ける。許可はシステム設定 > 一般 > 共有で
-   リモートマネジメントをオン。画面共有スイッチではない。
-4. 外に接続する各マシンで:
+## 4. マシン間の SSH
 
-```bash
-rig host check            # TCP/22、続いて ssh
-rig host keys -y          # ssh が失敗したとき (新規ピアはパスワード 1 回)
-rig host check            # ssh ok を確認
-```
+マシンが1台だけなら、この節は不要である。
 
-いっぺんに何機も設定するなら、check / keys / check を**各マシンで**
-実行する。鍵は片方向なので、相手側も自分の鍵を配る必要がある。
+1. 全マシンのホストファイルを、各マシンの `~/.rig-hosts/` に置く。ホストの `[[ssh]]` (別名、アドレス、`lan`、`vpn`、
+   `thunderbolt` のいずれか) はそのホストへの到達方法を表すため、接続**先**のマシンのファイルに書く (`hosts/examples/`
+   を参照)。
+2. 各マシンを第2節と第3節のとおりに設定し、それぞれで `rig apply -y` を実行する。これにより
+   `~/.ssh/config.d/rig.conf` が書かれる。
+3. マシン同士を到達可能にする (同じ LAN、Thunderbolt、VPN のいずれか)。macOS 12.1 以降では、`compute` ロールの
+   `apply` がリモートマネジメント (`:5900`) を有効にする。システム設定 > 一般 > 共有 > リモートマネジメント (画面共有ではない)
+   で一度許可する。
+4. 外へ接続する各マシンで、次を実行する。
 
-ピアの toml を足したり直したら、もう一度 apply する
-(または `rig host ssh-config -y`)。`~/.ssh/config.d/rig.conf` が
-更新される。
+   ```bash
+   rig host check     # TCP/22、続いて ssh
+   rig host keys -y   # ssh が失敗した場合 (新しい相手ごとにパスワード1回)
+   rig host check     # ssh ok を確認
+   ```
 
-`rig apply` が見るのは `~/.rig-hosts/` である。製品の `hosts/` ではない。
-GitHub にログインする機材なら、`~/.rig-hosts/` を git で管理すると便利である。
+`rig host keys -y` は、`~/.ssh/id_ed25519` が無ければ作り、相手に配布する。鍵は片方向にしか配られないため、
+他のマシンへ接続するすべてのマシンでこれを実行する。ホストファイルを追加または編集したら、`rig apply -y` (または `rig host
+ssh-config -y`) を再度実行し、`~/.ssh/config.d/rig.conf` を更新する。
+
+## 5. ロール
+
+| ロール | マシン | シェル | 機能 |
+| --- | --- | --- | --- |
+| `workstation` | 画面あり | zsh | GUI アプリ、Cursor の設定 |
+| `compute` | 画面なし | bash | リモートログイン、リモートマネジメント、常時稼働 |
+
+macOS のログインシェルは Homebrew の zsh または bash であり、`/bin/zsh` や `/bin/bash` ではない。
+ホストファイルでは、パッケージの組の追加と削除、個々の機能の上書きができる。ロールの定義は `roles/`、例は `hosts/examples/` にある。
+
+## 6. コマンド
 
 ```text
-init, i     ~/.rig-hosts/<name>.toml を書く
-apply, a    このホストに載せる (preview。-y で実行)
-            --undo -y   apply を戻す
-status, s   このマシンを見る
-host, h     list | check | keys
+init, i       Write ~/.rig-hosts/<name>.toml
+apply, a      Apply this host (preview; -y writes; --undo -y reverses)
+status, s     Show this machine
+host, h       list | check | keys | ssh-config
+update        Install a newer release (preview; -y installs)
+root          Print the data directory
 
--v          バージョン
--r          データの根  (cwd / RIG_ROOT / 展開)
--h          help        (長い説明は --help)
+-r, --root    Data directory (default: checkout, RIG_ROOT, or unpacked files)
+-v            Version
+-h, --help    Help (--help is longer)
 ```
 
-多くのコマンドは、データのパスを stderr に出す。長い説明は
-`rig COMMAND --help` である。
+各コマンドの説明は `rig COMMAND --help` にある。多くのコマンドは、データディレクトリを stderr に出力する。
 
-## ロール
+## 7. ファイル、更新、アンインストール
 
-| Role | 内容 |
-| --- | --- |
-| `workstation` | GUI のあるノート / デスクトップ。シェルは zsh |
-| `compute` | 画面なし。シェルは bash。SSH、画面共有、スリープしない |
-
-macOS ではロールのシェルを Homebrew のバイナリにする。
-workstation は zsh、compute は bash。`/bin/zsh` と `/bin/bash` は使わない。
-
-## ファイルの場所
-
-データは次のディレクトリに置かれる。
-
-- macOS: `~/Library/Application Support/dev.rig.rig/product/`
-- Linux: だいたい `~/.local/share/rig/product/`
-
-正確なパスは `rig root` の 1 行目である。このリポジトリの checkout や
-`--root` を使うと、そちらが根になる。
+`rig apply` が読むのは `~/.rig-hosts/` (リンクではなく実ディレクトリ) のホストファイルであり、データディレクトリ内の例ではない。
+データディレクトリは `rig root` の1行目に表示される。macOS では `~/Library/Application
+Support/dev.rig.rig/product/`、Linux では通常 `~/.local/share/rig/product/` であり、
+checkout の中で実行した場合はその checkout になる。
 
 ```text
-~/.rig-hosts/              # マシン定義の正本。実ディレクトリ
-  m4-mba-neva.toml
-  m4-mini-tak.toml
-
+~/.rig-hosts/        自分のホストファイル
 $(rig root)/
-  hosts/examples/          # サンプル。触らない
-  overlay/                 # 自分用の shell / tmux / Cursor
-  templates/               # 既定値。触らない
+  overlay/           自分用の shell、tmux、Cursor の追加設定
+  hosts/examples/    例 (編集しない)
+  templates/         既定値 (編集しない)
   roles/
   packages/
 ```
 
-## 更新
+`rig update -y` が置き換えるのは `~/.local/bin/rig` だけであり、`~/.rig-hosts/` と `overlay/`
+は残る。新しいバージョンの初回実行時に、テンプレートが更新される。
 
-```bash
-rig update           # preview
-rig update --yes
-```
-
-`~/.local/bin/rig` だけ入れ替わる。`~/.rig-hosts/` と `overlay/` はそのまま
-残る。バージョンが上がっていれば、次の実行で templates が更新される。
-
-## アンインストール
+アンインストールの前に、シェルの設定を戻したい場合は `rig apply --undo -y` を実行する (`-p`
+を付けるとロールのパッケージも削除する)。その後、次を実行する。
 
 ```bash
 curl -fsSL \
   https://raw.githubusercontent.com/yamanori99/rig/main/uninstall.sh | sh
 ```
 
-`~/.local/bin/rig` を消す。~/.rig-hosts / overlay / state は残る。まとめて
-消すなら:
+これは `~/.local/bin/rig` を削除し、`~/.rig-hosts/` とデータディレクトリ (`overlay/` と状態を含む) は残す。
+パイプの `sh` の側に `RIG_PURGE=1` を付けると、データディレクトリも削除する。`~/.rig-hosts/` は削除されない。
 
-```bash
-curl -fsSL \
-  https://raw.githubusercontent.com/yamanori99/rig/main/uninstall.sh \
-  | RIG_PURGE=1 sh
-```
+## 8. 開発
 
-`rig apply` が入れたパッケージやシェル設定は、これでは元に戻らない。
-戻すなら、バイナリが残っているうちに `rig apply --undo --yes` を先に実行する。
-
-## 開発者向け
-
-[Rust](https://rustup.rs/) が必要である。通常の利用では読まなくてよい。
+ビルドには [Rust](https://rustup.rs/) が必要である。
 
 ```bash
 git clone https://github.com/yamanori99/rig.git
 cd rig
-RIG_FORCE_SOURCE=1 ./install.sh
-# or: cargo install --path crates/rig --force
+RIG_FORCE_SOURCE=1 ./install.sh   # または cargo install --path crates/rig --force
 ```
 
-checkout の中ではそのツリーを使う。そうでなければ埋め込みファイルを
-展開する。タグ `v*` で GitHub Actions がバイナリを出す。
-
-Linux の確認 (Apple `container`):
+checkout の中では、`rig` は埋め込みのファイルではなく checkout のファイルを使う。タグ `v*` を push すると、GitHub
+Actions がリリースバイナリをビルドして公開する。Linux での確認には Apple `container` を使う
+([testenv/apple-container/README.md](testenv/apple-container/README.md))。
 
 ```bash
 ./testenv/apple-container/scripts/up.sh --smoke
 ./testenv/apple-container/scripts/up.sh --smoke --from-release
 ```
-
-[testenv/apple-container/README.md](testenv/apple-container/README.md)
 
 push の前に `gitleaks protect --staged -c .gitleaks.toml` を実行する。
 

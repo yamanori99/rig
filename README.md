@@ -2,217 +2,187 @@
 
 [日本語](README.ja.md)
 
-**In development.** Commands, host files, and apply can still change.
+Set up the same development environment on your Mac and Linux machines: the
+login shell and its settings, the packages for the machine's role, and SSH
+between the machines.
 
-`rig` installs a development environment on your Mac or Linux machines.
-Use the same steps on a laptop and on a Mini.
+> [!CAUTION]
+> rig is experimental software developed by one person for a small set of their
+> own machines. It changes the login shell, installs packages with Homebrew or
+> apt, and changes system settings with `sudo` (Remote Login, Remote Management,
+> sleep, a Thunderbolt bridge). Its commands, host files and the behaviour of
+> `apply` may still change incompatibly between 0.x versions. Please bear this
+> in mind before you run it on machines you care about.
 
-It installs the shell, the packages for that machine, and SSH between
-your machines.
+`rig apply` shows what it would do and changes nothing; `rig apply -y` makes the
+changes, and `rig apply --undo -y` reverses them.
 
-Rust is not required. A release binary is enough. Extra files are
-written to disk on first run.
+## 1. Requirements
 
-Do this on every machine. One machine only: stop after Install.
-Several machines: continue through Commands (`host check` / `host keys`).
+- macOS on Apple silicon, or Debian/Ubuntu on x86_64 or arm64 (the platforms
+  with release binaries; elsewhere, build from source, section 8).
+- `curl` and `tar`.
+- On macOS, [Homebrew](https://brew.sh/), loaded in the shell that runs `rig`.
+  rig does not install Homebrew or apt.
 
-## Requirements
+  ```bash
+  eval "$(/opt/homebrew/bin/brew shellenv)"
+  ```
 
-`rig apply` uses Homebrew (`brew`) on macOS and `apt` on
-Debian/Ubuntu. Rig does not install brew or apt.
-
-- macOS: install [Homebrew](https://brew.sh/) first
-- Debian/Ubuntu: `apt` is already there
-
-On macOS, after installing Homebrew, load it in **this** shell before
-you run `rig` (Apple Silicon shown; Intel uses `/usr/local`):
-
-```bash
-eval "$(/opt/homebrew/bin/brew shellenv)"
-```
-
-`rig init` / `rig apply` match this machine by short hostname
-(`hostname -s`). That string becomes `name` in the host file.
-Rig does not change the OS hostname.
-
-On a Mac, set it in System Settings > General > Sharing
-(Computer Name / Local Hostname) **before** init. Use a short name
-without `.local` (`m4-mini-tak`, not `m4-mini-tak.local`).
-
-To skip packages later:
-
-```bash
-rig apply --yes --skip-packages
-```
-
-## Install
-
-You need `curl` and `tar`.
+## 2. Install
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yamanori99/rig/main/install.sh | sh
 ```
 
-`rig` goes in `~/.local/bin`. That directory is added to zsh and bash
-startup files. The terminal that ran the install does not have it on
-PATH yet. The first commands use that path. A new terminal can run
-`rig` on its own.
+This puts `rig` in `~/.local/bin` and adds that directory to the zsh and bash
+startup files. The terminal that ran the installer does not have it on `PATH`
+yet: call `~/.local/bin/rig` there, or open a new terminal. No Rust is needed;
+the binary carries its templates and writes them to disk on first run.
 
-Latest release: <https://github.com/yamanori99/rig/releases>
-
-To change the install directory or version, set the variable on the
-right side of the pipe (`sh`). Setting it only on `curl` does nothing.
+To choose the directory or the version, set the variable on the `sh` side of the
+pipe (on the `curl` side it has no effect):
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/yamanori99/rig/main/install.sh \
-  | RIG_BIN_DIR=/tmp/rig-bin sh
+  | RIG_BIN_DIR=/tmp/rig-bin RIG_VERSION=vX.Y.Z sh
 ```
 
-`RIG_VERSION=vX.Y.Z` works the same way.
+Releases: <https://github.com/yamanori99/rig/releases>
 
-Right after install, call the binary where it landed:
+## 3. Set up a machine
 
 ```bash
-~/.local/bin/rig init -R workstation   # or: -R compute
-~/.local/bin/rig apply                 # preview
-~/.local/bin/rig apply -y
-~/.local/bin/rig status
+rig init -R workstation   # or: -R compute (section 5)
+rig apply                 # preview
+rig apply -y
+rig status
 ```
 
-Init writes `~/.rig-hosts/<name>.toml` only when that file is missing.
-If you already have inventory there (copy or git), skip init.
-`File exists` means the file is already there. Do not run init again.
+`rig init` writes the host file `~/.rig-hosts/<name>.toml`, where `<name>` is
+the short hostname (`hostname -s`); `rig apply` finds this machine's host file
+by the same name. rig never changes the OS hostname, so set it first (on a Mac:
+System Settings > General > Sharing, Local Hostname, without `.local`), or pass
+`--name` to `init`.
 
-## Commands
+`init` does not overwrite an existing file: `File exists` means the host file is
+already there, and `init` need not be run again. If you keep `~/.rig-hosts/` in
+git, clone it instead of running `init`.
 
-Needed only if machines should SSH to each other.
+To apply the shell and SSH settings without installing packages, run `rig apply
+-y --skip-packages`.
 
-1. Put every host toml in `~/.rig-hosts/` on each machine
-   (`[[ssh]]` goes on the toml of the machine you connect **to**).
-2. On each peer: same Requirements and Install (init if empty), then
-   `rig apply -y`.
-3. Make the machines reachable (same LAN / Thunderbolt / VPN, SSH
-   listening). On macOS 12.1+, compute apply turns on Remote
-   Management (`:5900`). Permit it once in System Settings >
-   General > Sharing > Remote Management (not Screen Sharing).
-4. Then, on each machine that should connect out:
+## 4. Connect machines over SSH
 
-```bash
-rig host check            # TCP/22, then ssh
-rig host keys -y          # if ssh fail (password once per new peer)
-rig host check            # confirm ssh ok
-```
+Skip this section for a single machine.
 
-If you set up several machines at once, run check / keys / check
-**on each of them**. Keys are one-way until the other side copies
-its own key.
+1. Put the host files of all the machines in `~/.rig-hosts/` on each machine. A
+   host's `[[ssh]]` entries (alias, address, `lan`, `vpn` or `thunderbolt`) say
+   how to reach that host, so they go in the file of the machine you connect
+   **to** (see `hosts/examples/`).
+2. Set up each machine as in sections 2 and 3, and run `rig apply -y` on each.
+   This writes `~/.ssh/config.d/rig.conf`.
+3. Make the machines reachable (same LAN, Thunderbolt or VPN). On macOS 12.1 or
+   later, `apply` for the `compute` role turns on Remote Management (`:5900`);
+   allow it once in System Settings > General > Sharing > Remote Management (not
+   Screen Sharing).
+4. On each machine that connects out:
 
-After you add or edit peer toml files, apply again (or
-`rig host ssh-config -y`) so `~/.ssh/config.d/rig.conf` updates.
+   ```bash
+   rig host check     # TCP/22, then ssh
+   rig host keys -y   # if ssh failed (password once per new peer)
+   rig host check     # ssh ok
+   ```
 
-`rig apply` reads `~/.rig-hosts/`, not product `hosts/`. On a machine
-that signs in to GitHub, keep `~/.rig-hosts/` in git.
+`rig host keys -y` creates `~/.ssh/id_ed25519` if it is missing and copies it
+to the peers. Keys are copied one way only, so run these on every machine that
+should connect to the others. After adding or editing a host file, run `rig
+apply -y` again (or `rig host ssh-config -y`) to update
+`~/.ssh/config.d/rig.conf`.
+
+## 5. Roles
+
+| Role | Machine | Shell | Features |
+| --- | --- | --- | --- |
+| `workstation` | with a display | zsh | GUI apps, Cursor settings |
+| `compute` | without a display | bash | Remote Login and Management, no sleep |
+
+On macOS the login shell is Homebrew's zsh or bash, not `/bin/zsh` or
+`/bin/bash`. A host file can add or remove package sets and override single
+features; the role files are in `roles/` and the examples in `hosts/examples/`.
+
+## 6. Commands
 
 ```text
-init, i     Write ~/.rig-hosts/<name>.toml
-apply, a    Apply this host (preview; -y writes)
-            --undo -y   reverse apply
-status, s   Show this machine
-host, h     list | check | keys
+init, i       Write ~/.rig-hosts/<name>.toml
+apply, a      Apply this host (preview; -y writes; --undo -y reverses)
+status, s     Show this machine
+host, h       list | check | keys | ssh-config
+update        Install a newer release (preview; -y installs)
+root          Print the data directory
 
--v          version
--r          product root  (cwd / RIG_ROOT / unpack)
--h          help          (--help for more)
+-r, --root    Data directory (default: checkout, RIG_ROOT, or unpacked files)
+-v            Version
+-h, --help    Help (--help is longer)
 ```
 
-Most commands print the data path on stderr. `rig COMMAND --help` has the long text.
+`rig COMMAND --help` explains each command. Most commands print the data
+directory on stderr.
 
-## Roles
+## 7. Files, update and uninstall
 
-| Role | What it is |
-| --- | --- |
-| `workstation` | GUI laptop or desktop. Shell: zsh |
-| `compute` | No display. Shell: bash. SSH, screen sharing, no sleep |
-
-On macOS the login shell is Homebrew: zsh for workstation, bash for
-compute. Not `/bin/zsh` or `/bin/bash` 3.2.
-
-## Files
-
-Data is stored here:
-
-- macOS: `~/Library/Application Support/dev.rig.rig/product/`
-- Linux: usually `~/.local/share/rig/product/`
-
-The exact path is the first line of `rig root`. A checkout of this repo
-or `--root` uses that tree instead.
+`rig apply` reads the host files in `~/.rig-hosts/` (a real directory, not a
+link), not the examples in the data directory. The data directory is the first
+line of `rig root`: `~/Library/Application Support/dev.rig.rig/product/` on
+macOS, usually `~/.local/share/rig/product/` on Linux, or the checkout when
+`rig` runs inside one.
 
 ```text
-~/.rig-hosts/              # inventory. a real directory, not a link
-  m4-mba-neva.toml
-  m4-mini-tak.toml
-
+~/.rig-hosts/        your host files
 $(rig root)/
-  hosts/examples/          # samples. leave them
-  overlay/                 # your shell / tmux / Cursor
-  templates/               # defaults. leave them
+  overlay/           your own shell, tmux and Cursor additions
+  hosts/examples/    examples (do not edit)
+  templates/         defaults (do not edit)
   roles/
   packages/
 ```
 
-## Update
+`rig update -y` replaces only `~/.local/bin/rig`; `~/.rig-hosts/` and `overlay/`
+are kept, and the templates are refreshed on the next run of a newer version.
 
-```bash
-rig update           # preview
-rig update --yes
-```
-
-Only `~/.local/bin/rig` is replaced. `~/.rig-hosts/` and `overlay/` stay.
-If the version went up, templates refresh on the next run.
-
-## Uninstall
+To uninstall, first run `rig apply --undo -y` if you want the shell settings
+undone (add `-p` to remove the role's packages too), then:
 
 ```bash
 curl -fsSL \
   https://raw.githubusercontent.com/yamanori99/rig/main/uninstall.sh | sh
 ```
 
-Removes `~/.local/bin/rig`. `~/.rig-hosts`, overlay, and state stay.
-To delete those too:
+This removes `~/.local/bin/rig` and keeps `~/.rig-hosts/` and the data directory
+(with `overlay/` and the state). Set `RIG_PURGE=1` on the `sh` side to remove
+the data directory as well; `~/.rig-hosts/` is never removed.
 
-```bash
-curl -fsSL \
-  https://raw.githubusercontent.com/yamanori99/rig/main/uninstall.sh \
-  | RIG_PURGE=1 sh
-```
+## 8. Development
 
-This does not undo packages or shell settings from `rig apply`. To undo
-those, run `rig apply --undo --yes` first, while the binary is still there.
-
-## For developers
-
-You need [Rust](https://rustup.rs/). Skip this section for normal use.
+Building needs [Rust](https://rustup.rs/).
 
 ```bash
 git clone https://github.com/yamanori99/rig.git
 cd rig
-RIG_FORCE_SOURCE=1 ./install.sh
-# or: cargo install --path crates/rig --force
+RIG_FORCE_SOURCE=1 ./install.sh   # or: cargo install --path crates/rig --force
 ```
 
-Inside a checkout, `rig` uses that tree. Otherwise it unpacks the
-embedded files. Tags `v*` publish binaries with GitHub Actions.
-
-Linux check (Apple `container`):
+Inside a checkout, `rig` uses the checkout's files instead of the embedded ones.
+Pushing a tag `v*` builds and publishes the release binaries with GitHub
+Actions. Linux can be checked in Apple `container`
+([testenv/apple-container/README.md](testenv/apple-container/README.md)):
 
 ```bash
 ./testenv/apple-container/scripts/up.sh --smoke
 ./testenv/apple-container/scripts/up.sh --smoke --from-release
 ```
 
-[testenv/apple-container/README.md](testenv/apple-container/README.md)
-
-Before push, run `gitleaks protect --staged -c .gitleaks.toml`.
+Before pushing, run `gitleaks protect --staged -c .gitleaks.toml`.
 
 ## License
 
