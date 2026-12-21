@@ -437,7 +437,10 @@ add-zsh-hook precmd notify_on_complete
 # SSH を切ってローカルに戻った直後にバナーと同じ色の罫線を表示
 _dots_precmd_after_ssh() {
   if [[ -n "${_dots_just_ran_ssh:-}" && -z "$SSH_CONNECTION" ]]; then
-    echo "\033[36m$(_dots_hrule "${COLUMNS:-${DOTS_BANNER_WIDTH:-40}}")\033[0m"
+    # Keep it short: a full-width rule wraps into two lines if the terminal is narrowed later
+    local w=40
+    (( COLUMNS > 0 && COLUMNS < w )) && w=$COLUMNS
+    echo "\033[36m$(_dots_hrule $w)\033[0m"
     unset _dots_just_ran_ssh
   fi
 }
